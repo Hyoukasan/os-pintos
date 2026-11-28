@@ -95,6 +95,9 @@ struct thread
     /* Expention */
     uint64_t sleep_until;
 
+    uint64_t cpu_burst;
+    uint64_t ticks_spent;
+
     struct lock* cur_lock;
     struct list locks;
 
@@ -153,5 +156,7 @@ int thread_get_load_avg (void);
 /* Daclaration functions for sleep_queue. */
 void thread_sleep (uint64_t sleep_time);
 void time_thread_to_wake_up (uint64_t ticks);
+
+extern bool use_new_alg;
 
 #endif /* threads/thread.h */

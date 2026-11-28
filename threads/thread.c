@@ -16,6 +16,8 @@
 #include "userprog/process.h"
 #endif
 
+bool use_new_alg = false;
+
 /* Random value for struct thread's `magic' member.
    Used to detect stack overflow.  See the big comment at the top
    of thread.h for details. */
@@ -500,6 +502,11 @@ init_thread (struct thread *t, const char *name, int priority)
   ASSERT (name != NULL);
 
   memset (t, 0, sizeof *t);
+
+  #ifdef USERPROG
+  t->pagedir = NULL;
+  #endif
+
   t->status = THREAD_BLOCKED;
   strlcpy (t->name, name, sizeof t->name);
   t->stack = (uint8_t *) t + PGSIZE;
