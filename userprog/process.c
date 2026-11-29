@@ -243,6 +243,8 @@ static bool load_segment (struct file *file, off_t ofs, uint8_t *upage,
 bool
 load (const char *file_name, void (**eip) (void), void **esp) 
 {
+  printf ("DEBUG load: file_name = \"%s\"\n", file_name);
+
   struct thread *t = thread_current ();
   struct Elf32_Ehdr ehdr;
   struct file *file = NULL;
@@ -287,6 +289,8 @@ load (const char *file_name, void (**eip) (void), void **esp)
       goto done; 
     }
 
+  printf("load: %s has been loaded\n", argv[0]);
+
   /* Read and verify executable header. */
   if (file_read (file, &ehdr, sizeof ehdr) != sizeof ehdr
       || memcmp (ehdr.e_ident, "\177ELF\1\1\1", 7)
@@ -306,12 +310,17 @@ load (const char *file_name, void (**eip) (void), void **esp)
     {
       struct Elf32_Phdr phdr;
 
-      if (file_ofs < 0 || file_ofs > file_length (file))
+      if (file_ofs < 0 || file_ofs > file_length (file)) {
+        printf ("File ofs is wrong\n");
         goto done;
+      }
+        
       file_seek (file, file_ofs);
 
-      if (file_read (file, &phdr, sizeof phdr) != sizeof phdr)
+      if (file_read (file, &phdr, sizeof phdr) != sizeof phdr) {
+        printf ("Reading file has failed\n");
         goto done;
+      }
       file_ofs += sizeof phdr;
       switch (phdr.p_type) 
         {
@@ -325,6 +334,7 @@ load (const char *file_name, void (**eip) (void), void **esp)
         case PT_DYNAMIC:
         case PT_INTERP:
         case PT_SHLIB:
+          printf("PT_SHLIB has failed\n");
           goto done;
         case PT_LOAD:
           if (validate_segment (&phdr, file)) 
@@ -350,8 +360,11 @@ load (const char *file_name, void (**eip) (void), void **esp)
                   zero_bytes = ROUND_UP (page_offset + phdr.p_memsz, PGSIZE);
                 }
               if (!load_segment (file, file_page, (void *) mem_page,
-                                 read_bytes, zero_bytes, writable))
-                goto done;
+                                 read_bytes, zero_bytes, writable)){
+                  printf ("Loading segment has failed\n");
+                  goto done;
+                }
+                        
             }
           else
             goto done;
@@ -360,9 +373,11 @@ load (const char *file_name, void (**eip) (void), void **esp)
     }
 
   /* Set up stack. */
-  if (!setup_stack (esp, argv, count - 1))
+  if (!setup_stack (esp, argv, count - 1)) {
+    printf ("Setting up stack has failed\n");
     goto done;
-
+  }
+  
   /* Start address. */
   *eip = (void (*) (void)) ehdr.e_entry;
 
@@ -370,6 +385,7 @@ load (const char *file_name, void (**eip) (void), void **esp)
 
  done:
   /* We arrive here whether the load is successful or not. */
+  printf ("The end of function\n");
   free (line_tmp);
   file_close (file);
   return success;
@@ -488,6 +504,8 @@ load_segment (struct file *file, off_t ofs, uint8_t *upage,
 static bool
 setup_stack (void **esp, char** argv, int count) 
 {
+  printf ("DEBUG setup_stack: entered\n");
+
   uint8_t *kpage;
   bool success = false;
 
@@ -495,16 +513,62 @@ setup_stack (void **esp, char** argv, int count)
   if (kpage != NULL) 
     {
       success = install_page (((uint8_t *) PHYS_BASE) - PGSIZE, kpage, true);
-      if (success)
+      if (success) {
         *esp = PHYS_BASE;
 
-        for (; count > 0; count--) {
+        for (int i = count; i >= 0; i--) {
           size_t len = strlen (argv[i]) + 1;
           *esp -= len;
           memcpy (*esp, argv[i], len);
+
+          argv[i] = *esp;
         }
 
-      else
+        int pad = (uintptr_t)*esp % 4;
+        *esp -= pad;
+        memset (*esp, 0x00, pad);
+
+        *esp -= sizeof (void*);
+        memset (*esp, 0x00, sizeof (void*));
+
+        for (int i = count; i >= 0; i--) {
+          *esp -= sizeof (char*);
+          memcpy (*esp, &argv[i], sizeof (char*));
+        } 
+        
+        /* Array poiner argv*/
+        void *argv_addr = *esp;
+        *esp -= sizeof (char **);
+        memcpy (*esp, &argv_addr, sizeof (char **));
+
+        /* Value argc*/
+        int argc = count + 1;
+        *esp -= sizeof (int);
+        memcpy(*esp, &argc, sizeof (int));
+
+        /* Return address*/
+        *esp -= sizeof (void*);
+        memset (*esp, 0x00, sizeof (void*));
+
+        uint8_t *sp = (uint8_t *) *esp;
+        void *ret_addr   = *(void **) sp;
+        int argc_val     = *(int *) (sp + 4);
+        char **argv_ptr  = *(char ***) (sp + 8);
+
+        printf ("=== STACK CHECK ===\n");
+        printf ("esp      = %p\n", *esp);
+        printf ("ret_addr = %p\n", ret_addr);
+        printf ("argc     = %d\n", argc_val);
+        printf ("argv     = %p\n", argv_ptr);
+
+        for (int i = 0; i <= argc_val; i++) {
+          printf ("argv[%d] (@ %p) -> %p", i, &argv_ptr[i], argv_ptr[i]);
+          if (argv_ptr[i] != NULL)
+            printf (" (\"%s\")", argv_ptr[i]);
+          printf ("\n");
+        }
+        printf ("===================\n");
+      } else 
         palloc_free_page (kpage);
     }
 
