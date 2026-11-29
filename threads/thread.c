@@ -514,6 +514,8 @@ init_thread (struct thread *t, const char *name, int priority)
   t->original_priority = priority;
   t->magic = THREAD_MAGIC;
 
+  t->ch = NULL;
+
   t->cur_lock = NULL;
   list_init (&t->locks);
 

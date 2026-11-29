@@ -29,6 +29,8 @@ struct exec_helper
     char *fn_copy;
     struct semaphore sema;
     bool success;
+
+    struct child_info* ch;
   };
 
 
@@ -43,6 +45,17 @@ process_execute (const char *file_name)
 
   struct exec_helper helper;
   helper.success = false;
+  helper.ch = (struct child_info*)malloc (sizeof(struct child_info));
+  if (helper.ch == NULL) 
+    return TID_ERROR;
+
+  helper.ch->tid = 0;
+  helper.ch->exit_status = -1;
+
+  sema_init (&helper.ch->sema_wait, 0);
+
+  thread_current ()->ch = helper.ch;
+
   sema_init (&helper.sema, 0);
   
   /* Make a copy of FILE_NAME.
@@ -58,12 +71,15 @@ process_execute (const char *file_name)
   snprintf (name, sizeof (name), "%.*s", len, file_name);
 
   /* Create a new thread to execute FILE_NAME. */
-  tid = thread_create (file_name, PRI_DEFAULT, start_process, &helper);
+  tid = thread_create (name, PRI_DEFAULT, start_process, &helper);
   if (tid == TID_ERROR)
     palloc_free_page (helper.fn_copy); 
   else {  
     sema_down (&helper.sema);
     if (!helper.success) {
+      free (thread_current ()->ch);
+      thread_current ()->ch = NULL;
+
       return TID_ERROR;
     }
   }
@@ -92,9 +108,14 @@ start_process (void *aux)
   /* If load failed, quit. */
   palloc_free_page (helper->fn_copy);
   helper->success = success;
+
+  thread_current ()->ch = helper->ch;
+  helper->ch->tid = thread_current ()->tid;
+
   sema_up (&helper->sema);
 
   if (!success) {
+    thread_current ()->ch = NULL;
     thread_exit ();
   }
 
@@ -118,8 +139,18 @@ start_process (void *aux)
    This function will be implemented in problem 2-2.  For now, it
    does nothing. */
 int
-process_wait (tid_t child_tid UNUSED) 
+process_wait (tid_t child_tid) 
 {
+  if (thread_current ()->ch != NULL && thread_current ()->ch->tid == child_tid) {
+    sema_down (&(thread_current ()->ch->sema_wait));
+
+    int status_exit = thread_current ()->ch->exit_status;
+
+    free (thread_current ()->ch);
+    thread_current ()->ch = NULL;
+    return status_exit;
+  }
+
   return -1;
 }
 
@@ -145,10 +176,16 @@ process_exit (void)
 
       //printf("%s: exit(%d)\n", cur->name, );
 
+      printf ("%s: exit(%d)\n", cur->name, cur->ch->exit_status);
+
       cur->pagedir = NULL;
       pagedir_activate (NULL);
       pagedir_destroy (pd);
+
+      sema_up (&cur->ch->sema_wait);
     }
+
+    printf("exit=======\n");
 }
 
 /* Sets up the CPU for running user code in the current
@@ -311,14 +348,14 @@ load (const char *file_name, void (**eip) (void), void **esp)
       struct Elf32_Phdr phdr;
 
       if (file_ofs < 0 || file_ofs > file_length (file)) {
-        printf ("File ofs is wrong\n");
+        printf ("load: file ofs is wrong\n");
         goto done;
       }
         
       file_seek (file, file_ofs);
 
       if (file_read (file, &phdr, sizeof phdr) != sizeof phdr) {
-        printf ("Reading file has failed\n");
+        printf ("load: reading file has failed\n");
         goto done;
       }
       file_ofs += sizeof phdr;
@@ -334,7 +371,7 @@ load (const char *file_name, void (**eip) (void), void **esp)
         case PT_DYNAMIC:
         case PT_INTERP:
         case PT_SHLIB:
-          printf("PT_SHLIB has failed\n");
+          printf("load: PT_SHLIB has failed\n");
           goto done;
         case PT_LOAD:
           if (validate_segment (&phdr, file)) 
@@ -361,7 +398,7 @@ load (const char *file_name, void (**eip) (void), void **esp)
                 }
               if (!load_segment (file, file_page, (void *) mem_page,
                                  read_bytes, zero_bytes, writable)){
-                  printf ("Loading segment has failed\n");
+                  printf ("load: loading segment has failed\n");
                   goto done;
                 }
                         
@@ -374,7 +411,7 @@ load (const char *file_name, void (**eip) (void), void **esp)
 
   /* Set up stack. */
   if (!setup_stack (esp, argv, count - 1)) {
-    printf ("Setting up stack has failed\n");
+    printf ("load: setting up stack has failed\n");
     goto done;
   }
   
@@ -385,7 +422,6 @@ load (const char *file_name, void (**eip) (void), void **esp)
 
  done:
   /* We arrive here whether the load is successful or not. */
-  printf ("The end of function\n");
   free (line_tmp);
   file_close (file);
   return success;
@@ -557,25 +593,6 @@ setup_stack (void **esp, char** argv, int count)
         /* Return address*/
         *esp -= sizeof (void*);
         memset (*esp, 0x00, sizeof (void*));
-
-        uint8_t *sp = (uint8_t *) *esp;
-        void *ret_addr   = *(void **) sp;
-        int argc_val     = *(int *) (sp + 4);
-        char **argv_ptr  = *(char ***) (sp + 8);
-
-        printf ("=== STACK CHECK ===\n");
-        printf ("esp      = %p\n", *esp);
-        printf ("ret_addr = %p\n", ret_addr);
-        printf ("argc     = %d\n", argc_val);
-        printf ("argv     = %p\n", argv_ptr);
-
-        for (int i = 0; i <= argc_val; i++) {
-          printf ("argv[%d] (@ %p) -> %p", i, &argv_ptr[i], argv_ptr[i]);
-          if (argv_ptr[i] != NULL)
-            printf (" (\"%s\")", argv_ptr[i]);
-          printf ("\n");
-        }
-        printf ("===================\n");
       } else 
         palloc_free_page (kpage);
     }

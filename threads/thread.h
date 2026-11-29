@@ -5,6 +5,8 @@
 #include <list.h>
 #include <stdint.h>
 
+#include "threads/synch.h"
+
 /* States in a thread's life cycle. */
 enum thread_status
   {
@@ -82,6 +84,16 @@ struct lock;
    only because they are mutually exclusive: only a thread in the
    ready state is on the run queue, whereas only a thread in the
    blocked state is on a semaphore wait list. */
+
+
+struct child_info
+  {
+    tid_t tid;
+    int exit_status;
+    struct semaphore sema_wait;
+  };
+   
+
 struct thread
   {
     /* Owned by thread.c. */
@@ -97,6 +109,8 @@ struct thread
 
     uint64_t cpu_burst;
     uint64_t ticks_spent;
+
+    struct child_info* ch;
 
     struct lock* cur_lock;
     struct list locks;
