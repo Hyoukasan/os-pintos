@@ -15,6 +15,7 @@
 #include "threads/init.h"
 #include "threads/interrupt.h"
 #include "threads/palloc.h"
+#include "threads/malloc.h"
 #include "threads/thread.h"
 #include "threads/vaddr.h"
 #include "threads/synch.h"
@@ -229,7 +230,7 @@ struct Elf32_Phdr
 #define PF_W 2          /* Writable. */
 #define PF_R 4          /* Readable. */
 
-static bool setup_stack (void **esp);
+static bool setup_stack (void **esp, char** argv, int count);
 static bool validate_segment (const struct Elf32_Phdr *, struct file *);
 static bool load_segment (struct file *file, off_t ofs, uint8_t *upage,
                           uint32_t read_bytes, uint32_t zero_bytes,
@@ -255,8 +256,31 @@ load (const char *file_name, void (**eip) (void), void **esp)
     goto done;
   process_activate ();
 
+
+  /* Parsing file_name.*/
+  char *argv[128];
+
+  size_t len = strlen (file_name) + 1;
+  char* line_tmp = malloc (len);
+  if (line_tmp == NULL)
+    return false;
+
+  strlcpy (line_tmp, file_name, len);
+
+  char* ptr = line_tmp;
+  char *save_ptr;
+  int count = 0;
+
+  ptr = strtok_r(line_tmp, " ", &save_ptr);
+  while (ptr != NULL && count < 127) {
+    argv[count++] = ptr;
+    ptr = strtok_r(NULL, " ", &save_ptr);
+  }
+
+  argv[count] = NULL;
+  
   /* Open executable file. */
-  file = filesys_open (file_name);
+  file = filesys_open (argv[0]);
   if (file == NULL) 
     {
       printf ("load: %s: open failed\n", file_name);
@@ -336,7 +360,7 @@ load (const char *file_name, void (**eip) (void), void **esp)
     }
 
   /* Set up stack. */
-  if (!setup_stack (esp))
+  if (!setup_stack (esp, argv, count - 1))
     goto done;
 
   /* Start address. */
@@ -346,6 +370,7 @@ load (const char *file_name, void (**eip) (void), void **esp)
 
  done:
   /* We arrive here whether the load is successful or not. */
+  free (line_tmp);
   file_close (file);
   return success;
 }
@@ -461,7 +486,7 @@ load_segment (struct file *file, off_t ofs, uint8_t *upage,
 /* Create a minimal stack by mapping a zeroed page at the top of
    user virtual memory. */
 static bool
-setup_stack (void **esp) 
+setup_stack (void **esp, char** argv, int count) 
 {
   uint8_t *kpage;
   bool success = false;
@@ -472,9 +497,19 @@ setup_stack (void **esp)
       success = install_page (((uint8_t *) PHYS_BASE) - PGSIZE, kpage, true);
       if (success)
         *esp = PHYS_BASE;
+
+        for (; count > 0; count--) {
+          size_t len = strlen (argv[i]) + 1;
+          *esp -= len;
+          memcpy (*esp, argv[i], len);
+        }
+
       else
         palloc_free_page (kpage);
     }
+
+
+
   return success;
 }
 
