@@ -20,5 +20,15 @@ syscall_handler (struct intr_frame *f)
     return; 
   }
 
+  if (*(int *) f->esp == SYS_EXIT) {
+    int status = ((int *) f->esp)[1];
+    struct thread *cur = thread_current ();
+    if (cur->ch != NULL) {
+      cur->ch->exit_status = status;
+    }
+    
+    thread_exit ();
+}
+
   thread_exit ();
 }

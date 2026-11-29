@@ -185,7 +185,6 @@ process_exit (void)
       sema_up (&cur->ch->sema_wait);
     }
 
-    printf("exit=======\n");
 }
 
 /* Sets up the CPU for running user code in the current
@@ -280,7 +279,7 @@ static bool load_segment (struct file *file, off_t ofs, uint8_t *upage,
 bool
 load (const char *file_name, void (**eip) (void), void **esp) 
 {
-  printf ("DEBUG load: file_name = \"%s\"\n", file_name);
+  //printf ("DEBUG load: file_name = \"%s\"\n", file_name);
 
   struct thread *t = thread_current ();
   struct Elf32_Ehdr ehdr;
@@ -326,7 +325,7 @@ load (const char *file_name, void (**eip) (void), void **esp)
       goto done; 
     }
 
-  printf("load: %s has been loaded\n", argv[0]);
+  //printf("load: %s has been loaded\n", argv[0]);
 
   /* Read and verify executable header. */
   if (file_read (file, &ehdr, sizeof ehdr) != sizeof ehdr
@@ -548,7 +547,7 @@ load_segment (struct file *file, off_t ofs, uint8_t *upage,
 static bool
 setup_stack (void **esp, char** argv, int count) 
 {
-  printf ("DEBUG setup_stack: entered\n");
+  //printf ("DEBUG setup_stack: entered\n");
 
   uint8_t *kpage;
   bool success = false;
