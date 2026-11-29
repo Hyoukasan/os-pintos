@@ -473,13 +473,16 @@ load_segment (struct file *file, off_t ofs, uint8_t *upage,
 
       /* Get a page of memory. */
       uint8_t *kpage = palloc_get_page (PAL_USER);
-      if (kpage == NULL)
+      if (kpage == NULL) {
+        printf ("load_segment: Palloc has failed\n"); 
         return false;
+      }
 
       /* Load this page. */
       if (file_read (file, kpage, page_read_bytes) != (int) page_read_bytes)
         {
           palloc_free_page (kpage);
+          printf ("load_segment: Reading file has failed\n"); 
           return false; 
         }
       memset (kpage + page_read_bytes, 0, page_zero_bytes);
@@ -487,7 +490,12 @@ load_segment (struct file *file, off_t ofs, uint8_t *upage,
       /* Add the page to the process's address space. */
       if (!install_page (upage, kpage, writable)) 
         {
+          printf ("load_segment: Installing page failed (upage=%p, kpage=%p, pd=%p, get=%p)\n",
+                                                      upage, kpage, thread_current ()->pagedir,
+                                                      pagedir_get_page (thread_current ()->pagedir, upage));
+
           palloc_free_page (kpage);
+          printf ("load_segment: Installing page has failed\n"); 
           return false; 
         }
 
